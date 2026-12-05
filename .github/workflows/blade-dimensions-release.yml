@@ -29,19 +29,22 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Validate game JavaScript
+        run: node -e "const fs=require('fs');const vm=require('vm');for(const m of fs.readFileSync('game.html','utf8').matchAll(/<script(?: [^>]*)?>([\\s\\S]*?)<\\/script>/g)){if(m[1].trim())new vm.Script(m[1])}"
+
       - name: Build Windows EXE
         run: npm run dist:win
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: blade-dimensions-v0.2.5
-          name: Blade Dimensions v0.2.5
+          tag_name: blade-dimensions-v0.2.6
+          name: Blade Dimensions v0.2.6
           body: |
-            Blade Dimensions Windows 앱 v0.2.5입니다.
+            Blade Dimensions Windows 앱 v0.2.6입니다.
 
-            - F4 10회 입력 및 관리자 비밀번호 확인
-            - 시작 렌더링 및 애니메이션 로딩 화면
+            - 관리자 이벤트, 선물, 상점 관리
+            - 설치 없이 실행하는 Windows EXE
           files: |
             blade-dimensions/dist/*.exe
           fail_on_unmatched_files: true
