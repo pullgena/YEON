@@ -415,6 +415,8 @@
         <button id="tutorialBtn" style="margin-top:12px;width:100%">튜토리얼 시작</button>
       </div>
     </div>
+    <div class="row centerRow"><button id="quitHomeBtn" class="danger">앱 종료하기</button></div>
+    <p class="status">v0.2.7</p>
   </div>
 </div>
 
@@ -479,6 +481,7 @@
         <h3 id="exitCardTitle">🚪 나가기</h3>
         <p id="exitCardDesc">현재 게임을 저장하고 홈 화면으로 나갑니다.</p>
         <button id="exitToHomeBtn" class="danger" style="width:100%;margin-top:12px">저장 후 나가기</button>
+        <button id="quitPauseBtn" class="danger" style="width:100%;margin-top:8px">앱 종료하기</button>
       </div>
     </div>
   </div>
@@ -2601,7 +2604,7 @@
   }
   function refreshAdminPanel(){
     $("adminControls").disabled=!canManageGame();
-    $("adminPermission").textContent=canManageGame()?(state.isMultiplayer?"방장 · 현재 방 관리":"로컬 게임 관리"):"멀티 참가자는 관리 기능을 사용할 수 없습니다.";
+    $("adminPermission").textContent=canManageGame()?(state.isMultiplayer?"방장 · 현재 방 관리":"로컬 게임 관리"):"멀티 참가자는 관리 기능을 사용할 수 없습니다. 방을 직접 만들거나 혼자 연습에서 테스트해 주세요.";
     refreshAdminTargets();refreshGiftItems();renderAdminShop();updateAdminSaleBanner();adminStatus("");
   }
   function publishAdminConfig(){
@@ -2713,6 +2716,7 @@
     const t=I18N[state.settings.language]||I18N.ko;
     document.documentElement.lang=state.settings.language==="en"?"en":"ko";
     ui.pauseBtn.textContent=t.pauseBtn;$("pauseTitle").textContent=t.pauseTitle;$("pauseDesc").textContent=t.pauseDesc;
+    $("quitHomeBtn").textContent=$("quitPauseBtn").textContent=state.settings.language==="en"?"Quit app":"앱 종료하기";
     $("resumeBtn").textContent=t.resume;$("saveBtn").textContent=t.save;$("openSettingsBtn").textContent=t.settings;$("exitToHomeBtn").textContent=t.exit;
     $("settingsTitle").textContent=t.settingsTitle;$("settingsDesc").textContent=t.settingsDesc;$("languageLabel").textContent=t.language;$("languageHelp").textContent=t.languageHelp;
     $("soundLabel").textContent=t.sound;$("soundHelp").textContent=t.soundHelp;$("sfxLabel").textContent=t.sfx;$("sfxHelp").textContent=t.sfxHelp;
@@ -3152,6 +3156,14 @@
   let audio=null;function tone(freq,dur,vol){if(!state.settings.sound||!state.settings.sfx)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=freq;g.gain.value=vol;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}catch(_){}}
 
   bindAdminControls();
+  async function quitGameApp(){
+    if(!confirm("게임을 저장하고 앱을 종료하시겠습니까?"))return;
+    try{saveProgress();closeNetwork();}catch(e){console.error(e)}
+    if(window.yeonNative?.quitApp){try{await window.yeonNative.quitApp();return}catch(e){console.error(e)}}
+    window.close();
+  }
+  $("quitHomeBtn").addEventListener("click",quitGameApp);
+  $("quitPauseBtn").addEventListener("click",quitGameApp);
   $("adminAuthForm").addEventListener("submit",submitAdminAuth);
   $("adminCancelBtn").addEventListener("click",()=>closeAdmin());
   $("resetGameBtn").addEventListener("click",resetAllGameData);
