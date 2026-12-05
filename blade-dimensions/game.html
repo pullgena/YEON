@@ -287,9 +287,33 @@
     border:1px solid rgba(255,188,87,.35);font-size:12px;font-weight:900}
 
   @media(max-width:720px){.rightTop{display:none}.skills{bottom:127px}.hint{display:none}}
+
+  #startupLoading{position:fixed;inset:0;z-index:2000;background:#070a10;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+  #startupLoading[hidden]{display:none}
+  .bootMark{font-size:12px;letter-spacing:.24em;color:#9bb4d8;font-weight:800}
+  .bootSpinner{width:52px;height:52px;border:4px solid #253145;border-top-color:#d0e6ff;border-radius:50%;margin:30px auto;animation:bootSpin .9s linear infinite}
+  @keyframes bootSpin{to{transform:rotate(360deg)}}
+  .bootTitle{font-size:clamp(19px,3vw,28px);font-weight:800;margin-bottom:12px}
+  .bootDetail{font-size:13px;color:#9faec2;line-height:1.6}
+  #adminAuthScreen,#bugInboxScreen{z-index:940;background:rgba(5,8,14,.96)}
+  .adminAuthCard{max-width:420px;width:100%;padding:28px;background:#171e2b;border:1px solid #364258;border-radius:20px;text-align:left}
+  .adminAuthCard h2{margin:0 0 8px}
+  .adminAuthCard form{display:grid;gap:12px}
+  .adminError{min-height:20px;color:#ff9b9b;font-size:13px}
+  #adminDiagnostics{white-space:pre-wrap;line-height:1.7;text-align:left;font-size:13px;color:#d2e1f5;margin:12px 0;background:#111824;border:1px solid #344054;padding:13px;border-radius:12px}
+  @media(prefers-reduced-motion:reduce){.bootSpinner{animation:none}}
 </style>
 </head>
 <body>
+<div id="startupLoading" role="status" aria-live="polite">
+  <div>
+    <div class="bootMark">BLADE DIMENSIONS</div>
+    <div class="bootSpinner" aria-hidden="true"></div>
+    <div class="bootTitle">렌더링과 애니메이션 로딩 중...</div>
+    <div id="startupDetail" class="bootDetail">3D 게임 엔진과 화면을 준비하고 있습니다.</div>
+    <button id="startupRetry" class="secondary" style="margin-top:20px;display:none">다시 시도</button>
+  </div>
+</div>
 <canvas id="game"></canvas>
 
 <div class="hud">
@@ -521,10 +545,6 @@
         <button id="openBugBtn">제보하기</button>
       </div>
       <div class="settingRow">
-        <div><b>관리자 제보함</b><div class="status">이 브라우저에 저장된 제보를 게임 안에서 바로 확인합니다.</div></div>
-        <button id="openBugInboxBtn">제보함 보기 <span class="countBadge" id="bugInboxCount">0</span></button>
-      </div>
-      <div class="settingRow">
         <div>
           <b>게임 데이터 초기화</b>
           <div class="status">골드, 무기, 갑옷, 강화, 차원 진행도와 저장 데이터를 처음 상태로 되돌립니다.</div>
@@ -562,19 +582,37 @@
 </div>
 
 
-<div class="overlay" id="bugInboxScreen" style="display:none">
+<div class="overlay" id="adminAuthScreen" style="display:none" role="dialog" aria-modal="true" aria-labelledby="adminAuthTitle">
+  <div class="adminAuthCard">
+    <h2 id="adminAuthTitle">관리자 확인</h2>
+    <p class="subtitle" style="margin:0 0 18px">관리자 비밀번호를 입력해 주세요.</p>
+    <form id="adminAuthForm">
+      <label for="adminPassword">비밀번호</label>
+      <input id="adminPassword" type="password" inputmode="numeric" maxlength="32" autocomplete="off" required>
+      <div id="adminError" class="adminError" role="alert"></div>
+      <div class="row">
+        <button type="submit">확인</button>
+        <button type="button" class="secondary" id="adminCancelBtn">취소</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="overlay" id="bugInboxScreen" style="display:none" role="dialog" aria-modal="true" aria-labelledby="adminPanelTitle">
   <div class="screen" style="max-width:760px">
     <div class="row" style="justify-content:space-between">
       <div style="text-align:left">
-        <h2 style="margin:0">📥 관리자 버그 제보함</h2>
-        <p class="subtitle" style="margin:6px 0 0">게임에서 저장된 버그 제보가 즉시 표시됩니다.</p>
+        <h2 id="adminPanelTitle" style="margin:0">관리자 패널</h2>
+        <p class="subtitle" style="margin:6px 0 0">게임 상태 및 이 기기에 저장된 버그 제보를 확인할 수 있습니다.</p>
       </div>
-      <button id="bugInboxBackBtn" class="secondary">설정으로</button>
+      <button id="bugInboxBackBtn" class="secondary">잠그고 닫기</button>
     </div>
     <div class="row" style="margin-top:12px">
       <button id="bugInboxRefreshBtn" class="secondary">새로고침</button>
       <button id="bugInboxClearBtn" class="danger">전체 삭제</button>
     </div>
+    <div id="adminDiagnostics"></div>
+    <h3 style="text-align:left">버그 제보함</h3>
     <div id="bugInboxList" class="bugInboxList"></div>
     <div id="bugInboxEmpty" class="status" style="padding:32px 0">아직 버그 제보가 없습니다.</div>
   </div>
@@ -706,6 +744,32 @@
   </div>
 </div>
 
+<script>
+(() => {
+  const loading=document.getElementById("startupLoading");
+  const detail=document.getElementById("startupDetail");
+  const retry=document.getElementById("startupRetry");
+  let done=false;
+  function problem(message){
+    if(done)return;
+    detail.textContent=message;
+    retry.style.display="inline-block";
+  }
+  const slow=setTimeout(()=>problem("로딩이 길어지고 있습니다. 인터넷 연결을 확인하거나 다시 시도해 주세요."),15000);
+  retry.addEventListener("click",()=>location.reload());
+  window.addEventListener("error",e=>{
+    if(done)return;
+    if(e.target?.tagName==="SCRIPT"&&String(e.target.src).includes("babylon"))problem("3D 엔진을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.");
+    else if(e instanceof ErrorEvent)problem("게임을 초기화하지 못했습니다. 다시 시도해 주세요.");
+  },true);
+  window.finishBladeStartup=()=>{
+    if(done)return;
+    done=true;
+    clearTimeout(slow);
+    loading.hidden=true;
+  };
+})();
+</script>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script>
@@ -1171,7 +1235,67 @@
   updateSword();updateArmorVisual();
 
   const keys={};
+  let adminPresses=0,adminUnlocked=false,adminPausedHere=false,adminPreviousFocus=null;
+  function adminVisible(){
+    return $("adminAuthScreen").style.display==="flex"||$("bugInboxScreen").style.display==="flex";
+  }
+  function clearAdminMovement(){
+    Object.keys(keys).forEach(k=>keys[k]=false);
+    state.blocking=false;
+    updateBlockPose();
+  }
+  function openAdminAuth(){
+    if(adminVisible()||!$("startupLoading").hidden||$("offlineScreen").style.display==="flex")return;
+    adminPreviousFocus=document.activeElement;
+    adminUnlocked=false;
+    clearAdminMovement();
+    adminPausedHere=state.inGame&&!state.isMultiplayer&&!state.paused&&!state.gameOver;
+    if(adminPausedHere)setPaused(true,"admin",false);
+    $("adminPassword").value="";
+    $("adminError").textContent="";
+    $("adminAuthScreen").style.display="flex";
+    $("adminPassword").focus();
+  }
+  function submitAdminAuth(e){
+    e.preventDefault();
+    if($("adminAuthScreen").style.display!=="flex")return;
+    const input=$("adminPassword");
+    if(input.value!=="1234"){
+      $("adminError").textContent="비밀번호가 올바르지 않습니다.";
+      input.value="";input.focus();
+      return;
+    }
+    input.value="";
+    $("adminError").textContent="";
+    $("adminAuthScreen").style.display="none";
+    adminUnlocked=true;
+    openBugInbox();
+  }
+  function closeAdmin(restore=true){
+    $("adminAuthScreen").style.display="none";
+    $("bugInboxScreen").style.display="none";
+    $("adminPassword").value="";
+    $("adminError").textContent="";
+    $("bugInboxList").replaceChildren();
+    $("adminDiagnostics").textContent="";
+    adminUnlocked=false;adminPresses=0;
+    if(restore&&adminPausedHere&&state.pauseReason==="admin")setPaused(false,"",false);
+    adminPausedHere=false;
+    if(restore&&adminPreviousFocus?.isConnected)adminPreviousFocus.focus();
+    adminPreviousFocus=null;
+  }
   window.addEventListener("keydown",e=>{
+    if(e.code==="F4"){
+      e.preventDefault();
+      if(!e.repeat&&!adminVisible()){
+        if(++adminPresses===10){adminPresses=0;openAdminAuth()}
+      }
+      return;
+    }
+    if(adminVisible()){
+      if(e.code==="Escape"){e.preventDefault();closeAdmin()}
+      return;
+    }
     if(e.code==="F3"){
       e.preventDefault();
       state.debugOpen=!state.debugOpen;
@@ -1195,7 +1319,7 @@
   // 카메라 버그 수정: movementX에 의존하지 않고 실제 포인터 좌표 차이를 사용
   const drag={active:false,id:null,x:0,y:0};
   canvas.addEventListener("pointerdown",e=>{
-    if(!state.inGame||state.gameOver||state.dead||state.paused||state.shopOpen||ui.shop.style.display==="block")return;
+    if(adminVisible()||!state.inGame||state.gameOver||state.dead||state.paused||state.shopOpen||ui.shop.style.display==="block")return;
     if(e.button===0)attack();
     if(e.button===2){
       drag.active=true;drag.id=e.pointerId;drag.x=e.clientX;drag.y=e.clientY;
@@ -1790,7 +1914,7 @@
   function arenaCenter(){return state.currentDim<0?HUB:DIMS[state.currentDim].center}
   function clampArena(){const cc=arenaCenter(),half=28;localAvatar.root.position.x=Math.max(cc.x-half,Math.min(cc.x+half,localAvatar.root.position.x));localAvatar.root.position.z=Math.max(cc.z-half,Math.min(cc.z+half,localAvatar.root.position.z))}
   function movePlayer(dt){
-    if(!state.inGame||state.gameOver||state.dead||state.paused||state.shopOpen||ui.shop.style.display==="block")return;
+    if(adminVisible()||!state.inGame||state.gameOver||state.dead||state.paused||state.shopOpen||ui.shop.style.display==="block")return;
     let v=BABYLON.Vector3.Zero(),f=forward(),r=right();
     if(keys.KeyW)v.addInPlace(f);if(keys.KeyS)v.subtractInPlace(f);if(keys.KeyD)v.addInPlace(r);if(keys.KeyA)v.subtractInPlace(r);
     if(v.lengthSquared()>.01){v.normalize();localAvatar.root.position.addInPlace(v.scale((keys.ShiftLeft||keys.ShiftRight?8.7:5.7)*dt));localAvatar.root.rotation.y=Math.atan2(v.x,v.z)}
@@ -2192,7 +2316,7 @@
   }
 
   // ---------- UI ----------
-  function hideAllOverlays(){["home","joinScreen","lobbyScreen","gameOver","winScreen","tutorial","pauseMenu","settingsScreen","bugScreen","bugInboxScreen"].forEach(id=>$(id).style.display="none")}
+  function hideAllOverlays(){closeAdmin(false);["home","joinScreen","lobbyScreen","gameOver","winScreen","tutorial","pauseMenu","settingsScreen","bugScreen","bugInboxScreen"].forEach(id=>$(id).style.display="none")}
   function startSolo(tutorial=false){
     $("catNetworkScreen").style.display="none";
     $("gameOver").style.display="none";$("spectateBar").style.display="none";
@@ -2345,9 +2469,17 @@
     if(el)el.textContent=String(getBugReports().length);
   }
   function renderBugInbox(){
+    if(!adminUnlocked)return;
     const list=$("bugInboxList"), empty=$("bugInboxEmpty");
     if(!list||!empty)return;
     const reports=getBugReports().slice().reverse();
+    $("adminDiagnostics").textContent=[
+      `현재 FPS: ${Math.round(engine.getFps())}`,
+      `게임 상태: ${state.inGame?"플레이 중":"홈/대기 화면"}`,
+      `현재 차원: ${currentLocationName()}`,
+      `멀티플레이: ${state.isMultiplayer?(state.isHost?"방장":"참가자"):"사용 안 함"}`,
+      `버그 제보: ${reports.length}건`
+    ].join("\n");
     list.innerHTML="";
     empty.style.display=reports.length?"none":"block";
     reports.forEach(r=>{
@@ -2367,16 +2499,12 @@
     updateBugInboxCount();
   }
   function openBugInbox(){
-    $("settingsScreen").style.display="none";
+    if(!adminUnlocked)return;
     $("bugInboxScreen").style.display="flex";
-    setPaused(true,"bugInbox",true);
     renderBugInbox();
+    $("bugInboxBackBtn").focus();
   }
-  function closeBugInbox(){
-    $("bugInboxScreen").style.display="none";
-    $("settingsScreen").style.display="flex";
-    setPaused(true,"settings",true);
-  }
+  function closeBugInbox(){closeAdmin()}
 
   const I18N={
     ko:{
@@ -2842,12 +2970,13 @@
 
   let audio=null;function tone(freq,dur,vol){if(!state.settings.sound||!state.settings.sfx)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=freq;g.gain.value=vol;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}catch(_){}}
 
-  $("openBugInboxBtn").addEventListener("click",openBugInbox);
+  $("adminAuthForm").addEventListener("submit",submitAdminAuth);
+  $("adminCancelBtn").addEventListener("click",()=>closeAdmin());
   $("resetGameBtn").addEventListener("click",resetAllGameData);
   $("bugInboxBackBtn").addEventListener("click",closeBugInbox);
   $("bugInboxRefreshBtn").addEventListener("click",renderBugInbox);
   $("bugInboxClearBtn").addEventListener("click",()=>{
-    if(confirm("모든 버그 제보를 삭제할까요?")){
+    if(adminUnlocked&&confirm("모든 버그 제보를 삭제할까요?")){
       localStorage.removeItem("bladeBugReports");
       renderBugInbox();
     }
@@ -2925,6 +3054,7 @@
 
   let last=performance.now()/1000;
   let frameCapLastMs=0;
+  let startupFrameReady=false;
   engine.runRenderLoop(()=>{
     const nowMs=performance.now();
     const maxFps=Number(state.settings.maxFps)||0;
@@ -2978,6 +3108,10 @@
     }
     if(!state.paused)animatePortals(now);
     updateCamera();refreshUI();cooldowns();updateDebugPanel();scene.render();
+    if(!startupFrameReady&&scene.isReady()){
+      startupFrameReady=true;
+      window.finishBladeStartup();
+    }
   });
   window.addEventListener("beforeunload",()=>{
     if(state.isMultiplayer&&state.isHost&&state.roomCode)markRoomGone(state.roomCode,Date.now());
