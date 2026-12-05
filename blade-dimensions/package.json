@@ -1,13 +1,13 @@
 {
   "name": "blade-dimensions",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Blade Dimensions multiplayer 3D action game",
   "main": "main.js",
   "author": "YEON",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis --x64"
+    "dist:win": "electron-builder --win portable --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^38.2.0",
@@ -28,20 +28,13 @@
     "win": {
       "target": [
         {
-          "target": "nsis",
+          "target": "portable",
           "arch": [
             "x64"
           ]
         }
       ]
     },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Blade Dimensions"
-    },
-    "artifactName": "Blade-Dimensions-Setup-${version}-${arch}.${ext}"
+    "artifactName": "Blade-Dimensions-${version}-${arch}.${ext}"
   }
 }
