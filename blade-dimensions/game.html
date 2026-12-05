@@ -302,6 +302,17 @@
   .adminError{min-height:20px;color:#ff9b9b;font-size:13px}
   #adminDiagnostics{white-space:pre-wrap;line-height:1.7;text-align:left;font-size:13px;color:#d2e1f5;margin:12px 0;background:#111824;border:1px solid #344054;padding:13px;border-radius:12px}
   @media(prefers-reduced-motion:reduce){.bootSpinner{animation:none}}
+  .adminSection{border:1px solid #344054;background:#111824;border-radius:14px;padding:16px;margin:12px 0;text-align:left}
+  .adminSection h3{margin:0 0 12px}
+  .adminSection select{max-width:100%;padding:10px;border-radius:9px;background:#222d40;color:#fff;border:1px solid #49566d}
+  .adminSection input{width:auto;max-width:100%;min-width:0}
+  .adminSection .adminFull{width:100%}
+  .adminSection .status{margin:8px 0;line-height:1.5}
+  .adminShopRow{display:grid;grid-template-columns:minmax(100px,1fr) 110px 100px;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #293448}
+  .adminShopRow input[type=checkbox]{width:18px;accent-color:#84c2ff}
+  .adminShopRow input[type=number]{width:100%}
+  #adminEventBanner{position:fixed;z-index:935;top:76px;left:50%;transform:translateX(-50%);display:none;text-align:center;background:#152841ee;border:1px solid #6b9acb;color:#fff;border-radius:12px;padding:10px 18px;max-width:85vw;pointer-events:none;font-size:14px;overflow-wrap:anywhere}
+  #adminNotice{position:fixed;z-index:945;top:130px;left:50%;transform:translateX(-50%);display:none;background:#1e334a;color:#fff;border:1px solid #6b9acb;padding:13px 22px;border-radius:12px;max-width:85vw;text-align:center;pointer-events:none;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -612,12 +623,45 @@
       <button id="bugInboxClearBtn" class="danger">전체 삭제</button>
     </div>
     <div id="adminDiagnostics"></div>
+    <div id="adminPermission" class="status"></div>
+    <fieldset id="adminControls" style="border:0;padding:0;margin:0;min-width:0">
+      <section class="adminSection">
+        <h3>이벤트 관리</h3>
+        <label for="adminEventText">이벤트 공지</label>
+        <input id="adminEventText" class="adminFull" maxlength="120" placeholder="예: 오늘 특별 할인 이벤트!">
+        <div class="row" style="margin-top:10px">
+          <button id="adminAnnounce">공지 보내기</button>
+          <label for="adminSalePercent">할인율(%)</label><input id="adminSalePercent" type="number" min="1" max="100" value="50" style="width:90px">
+          <label for="adminSaleMinutes">기간(분)</label><input id="adminSaleMinutes" type="number" min="1" max="120" value="5" style="width:90px">
+          <button id="adminStartSale">할인 이벤트 시작</button><button id="adminStopSale" class="secondary">이벤트 종료</button>
+        </div>
+        <div id="adminSaleStatus" class="status"></div>
+      </section>
+      <section class="adminSection">
+        <h3>선물 지급</h3>
+        <div class="row"><label for="adminGiftTarget">받는 플레이어</label><select id="adminGiftTarget"></select>
+          <label for="adminGiftKind">선물 종류</label><select id="adminGiftKind"><option value="weapon">무기</option><option value="armor">갑옷</option><option value="gold">골드</option></select>
+          <select id="adminGiftItem" aria-label="선물 아이템"></select><input id="adminGiftGold" type="number" min="1" max="1000000" value="500" aria-label="선물 골드" style="display:none;width:110px">
+          <button id="adminSendGift">선물 보내기</button></div>
+        <div class="status">선물은 받은 플레이어의 인벤토리에 저장됩니다.</div>
+      </section>
+      <section class="adminSection">
+        <h3>상점 관리</h3>
+        <div class="status">무기·갑옷 가격과 판매 여부를 변경합니다. 이미 보유한 장비는 판매 중지 후에도 장착할 수 있습니다.</div>
+        <div class="adminShopRow"><b>아이템</b><b>가격(G)</b><b>판매 중</b></div>
+        <div id="adminShopRows"></div>
+        <div class="row" style="margin-top:12px"><button id="adminSaveShop">변경 적용</button><button id="adminResetShop" class="secondary">기본 상점 복원</button></div>
+      </section>
+    </fieldset>
+    <div id="adminActionStatus" role="status" class="status"></div>
     <h3 style="text-align:left">버그 제보함</h3>
     <div id="bugInboxList" class="bugInboxList"></div>
     <div id="bugInboxEmpty" class="status" style="padding:32px 0">아직 버그 제보가 없습니다.</div>
   </div>
 </div>
 
+<div id="adminEventBanner" role="status"></div>
+<div id="adminNotice" role="status"></div>
 <div class="overlay" id="tutorial">
   <div class="tutorialBox">
     <div class="step" id="tutorialStep">1 / 9</div>
@@ -957,6 +1001,21 @@
     {name:"기사 갑옷",defense:0.27,price:1450,rarity:"영웅",cls:"epic",color:"#526d91"},
     {name:"용사의 갑옷",defense:0.40,price:3200,rarity:"전설",cls:"legendary",color:"#d1a64b"}
   ];
+  const defaultShopConfig=()=>({
+    weapon:WEAPONS.map(w=>({price:w.price,enabled:true})),
+    armor:ARMORS.map(a=>({price:a.price,enabled:true}))
+  });
+  let adminShopConfig=defaultShopConfig();
+  let adminSale=null,adminNoticeTimer=null,adminSaleTimer=null;
+  function validShopConfig(config){
+    if(!config||!["weapon","armor"].every(k=>Array.isArray(config[k])&&config[k].length===(k==="weapon"?WEAPONS.length:ARMORS.length)&&config[k].every(v=>v&&Number.isInteger(v.price)&&v.price>=0&&v.price<=1000000&&typeof v.enabled==="boolean")))return null;
+    return {weapon:config.weapon.map(v=>({...v})),armor:config.armor.map(v=>({...v}))};
+  }
+  function shopPrice(kind,i){
+    const price=adminShopConfig[kind][i].price;
+    return adminSale&&adminSale.endsAt>Date.now()?Math.floor(price*(100-adminSale.percent)/100):price;
+  }
+  function shopAvailable(kind,i){return adminShopConfig[kind][i].enabled}
   const DIMS=[
     {name:"초원의 차원",center:new BABYLON.Vector3(220,0,0),ground:"#294d35",enemy:"#e56b6b",enemyName:"초원 좀비",hp:72,dmg:8,speed:1.35,reward:[16,30]},
     {name:"황혼 사막 차원",center:new BABYLON.Vector3(440,0,0),ground:"#62462d",enemy:"#f0ac60",enemyName:"사막 좀비",hp:135,dmg:12,speed:1.45,reward:[30,54]},
@@ -2067,6 +2126,7 @@
   }
 
   function closeNetwork(){
+    if(state.isMultiplayer){adminShopConfig=defaultShopConfig();setAdminSale(null);renderShop()}
     const closingCode=state.roomCode;
     const closingWasHost=!!(state.isMultiplayer&&state.isHost&&closingCode);
     if(closingWasHost)markRoomGone(closingCode,Date.now());
@@ -2116,7 +2176,7 @@
     if(state.isHost){
       if(d.type==="hello"){
         net.roomPlayers.set(conn.peer,{id:conn.peer,name:(d.name||"참가자").slice(0,14),host:false});
-        broadcastRoomState();renderLobby();
+        broadcastRoomState();sendTo(conn.peer,{type:"adminRoomConfig",shop:adminShopConfig,sale:adminSale});renderLobby();
       }else if(d.type==="playerState"){
         net.remoteStates.set(conn.peer,{...d.state,name:net.roomPlayers.get(conn.peer)?.name||"참가자"});
         broadcastExcept(conn.peer,{type:"remoteState",id:conn.peer,state:net.remoteStates.get(conn.peer)});
@@ -2148,7 +2208,12 @@
         if(d.kind==="dash"){const f=new BABYLON.Vector3(Math.sin(d.yaw),0,Math.cos(d.yaw)).normalize();enemies.slice().forEach(e=>{if(e.dim!==d.dim)return;const a=e.mesh.position.subtract(p);a.y=0;const along=BABYLON.Vector3.Dot(a,f),side=a.subtract(f.scale(along)).length();if(along>=0&&along<=7.7&&side<2.2)damageEnemy(e,Math.min(220,d.damage||25))})}
       }
     }else{
-      if(d.type==="requestHello")conn.send({type:"hello",name:state.nickname});
+      if(conn!==net.hostConn)return;
+      if(d.type==="adminRoomConfig"){
+        const config=validShopConfig(d.shop);if(config){adminShopConfig=config;setAdminSale(d.sale);renderShop()}
+      }else if(d.type==="adminGift")applyAdminGift(d.gift);
+      else if(d.type==="adminAnnouncement"&&typeof d.message==="string")adminToast(d.message.slice(0,120));
+      else if(d.type==="requestHello")conn.send({type:"hello",name:state.nickname});
       else if(d.type==="roomState"){
         state.dimKills=d.dimKills||state.dimKills;state.boss1Defeated=d.boss1Defeated??state.boss1Defeated;state.teamRevives=d.teamRevives??state.teamRevives;updateReviveUI();net.roomPlayers=new Map((d.players||[]).map(p=>[p.id,p]));renderLobby();setPortalState();refreshUI();
       }else if(d.type==="start"){
@@ -2302,6 +2367,7 @@
   }
 
   function renderLobby(){
+    if(adminUnlocked&&$("bugInboxScreen").style.display==="flex")refreshAdminTargets();
     const list=$("playerList");list.innerHTML="";
     let players=[];
     if(state.isHost)players=[{id:"host",name:state.nickname,host:true},...Array.from(net.roomPlayers.values()).filter(p=>p.id!=="host")];
@@ -2364,7 +2430,7 @@
       const b=document.createElement("button");
       if(eq){b.textContent="장착 중";b.disabled=true}
       else if(owned){b.textContent="장착";b.addEventListener("click",()=>{state.equipped=i;saveProgress();updateSword();renderShop()})}
-      else{b.textContent=`구매 ${w.price}G`;b.disabled=state.gold<w.price;b.addEventListener("click",()=>{if(state.gold>=w.price){state.gold-=w.price;state.owned.push(i);state.equipped=i;saveProgress();updateSword();renderShop();refreshUI()}})}
+      else{const price=shopPrice("weapon",i);b.textContent=shopAvailable("weapon",i)?`구매 ${price}G`:"판매 중지";b.disabled=!shopAvailable("weapon",i)||state.gold<price;b.addEventListener("click",()=>{const current=shopPrice("weapon",i);if(shopAvailable("weapon",i)&&!state.owned.includes(i)&&state.gold>=current){state.gold-=current;state.owned.push(i);state.equipped=i;saveProgress();updateSword();renderShop();refreshUI()}})}
       card.appendChild(b);ui.weaponList.appendChild(card);
     });
     const lv=state.upgrades[state.equipped]||0,cost=120+state.equipped*140+lv*180;ui.upgradeInfo.textContent=`비용 ${cost}G · 강화당 공격력 +12%`;ui.upgradeBtn.disabled=state.gold<cost||lv>=10;ui.upgradeBtn.textContent=lv>=10?"최대 강화":"장착 무기 강화";
@@ -2383,10 +2449,11 @@
           state.equippedArmor=i;saveProgress();updateArmorVisual();renderShop();refreshUI();
         });
       }else{
-        b.textContent=`구매 ${a.price}G`;b.disabled=state.gold<a.price;
+        const price=shopPrice("armor",i);b.textContent=shopAvailable("armor",i)?`구매 ${price}G`:"판매 중지";b.disabled=!shopAvailable("armor",i)||state.gold<price;
         b.addEventListener("click",()=>{
-          if(state.gold<a.price)return;
-          state.gold-=a.price;state.armorOwned.push(i);state.equippedArmor=i;
+          const current=shopPrice("armor",i);
+          if(!shopAvailable("armor",i)||state.armorOwned.includes(i)||state.gold<current)return;
+          state.gold-=current;state.armorOwned.push(i);state.equippedArmor=i;
           saveProgress();updateArmorVisual();renderShop();refreshUI();showMessage(`${a.name} 구매!`,800);
         });
       }
@@ -2498,9 +2565,123 @@
     });
     updateBugInboxCount();
   }
+  function canManageGame(){return adminUnlocked&&(!state.isMultiplayer||state.isHost)}
+  function adminStatus(message){$("adminActionStatus").textContent=message}
+  function adminToast(message){
+    const el=$("adminNotice");el.textContent=message;el.style.display="block";
+    clearTimeout(adminNoticeTimer);adminNoticeTimer=setTimeout(()=>el.style.display="none",4500);
+  }
+  function refreshAdminTargets(){
+    const el=$("adminGiftTarget"),previous=el.value;
+    el.replaceChildren(new Option("나에게","self"));
+    if(state.isMultiplayer&&state.isHost){
+      el.add(new Option("현재 방 전체","all"));
+      net.roomPlayers.forEach((p,id)=>{if(id!=="host"&&net.connections.get(id)?.open)el.add(new Option(p.name||"참가자",id))});
+    }
+    if(Array.from(el.options).some(o=>o.value===previous))el.value=previous;
+  }
+  function refreshGiftItems(){
+    const kind=$("adminGiftKind").value,el=$("adminGiftItem");
+    el.style.display=kind==="gold"?"none":"";
+    $("adminGiftGold").style.display=kind==="gold"?"":"none";
+    el.replaceChildren();
+    if(kind!=="gold")(kind==="weapon"?WEAPONS:ARMORS).forEach((v,i)=>el.add(new Option(v.name,String(i))));
+  }
+  function renderAdminShop(){
+    const el=$("adminShopRows");el.replaceChildren();
+    ["weapon","armor"].forEach(kind=>{
+      (kind==="weapon"?WEAPONS:ARMORS).forEach((item,i)=>{
+        const row=document.createElement("div");row.className="adminShopRow";
+        const name=document.createElement("span");name.textContent=item.name;
+        const price=document.createElement("input");price.type="number";price.min="0";price.max="1000000";price.step="1";price.value=adminShopConfig[kind][i].price;price.id="adminPrice-"+kind+"-"+i;price.setAttribute("aria-label",item.name+" 가격");
+        const enabled=document.createElement("input");enabled.type="checkbox";enabled.checked=adminShopConfig[kind][i].enabled;enabled.id="adminEnabled-"+kind+"-"+i;enabled.setAttribute("aria-label",item.name+" 판매 여부");
+        row.append(name,price,enabled);el.append(row);
+      });
+    });
+  }
+  function refreshAdminPanel(){
+    $("adminControls").disabled=!canManageGame();
+    $("adminPermission").textContent=canManageGame()?(state.isMultiplayer?"방장 · 현재 방 관리":"로컬 게임 관리"):"멀티 참가자는 관리 기능을 사용할 수 없습니다.";
+    refreshAdminTargets();refreshGiftItems();renderAdminShop();updateAdminSaleBanner();adminStatus("");
+  }
+  function publishAdminConfig(){
+    if(state.isMultiplayer&&state.isHost)broadcast({type:"adminRoomConfig",shop:adminShopConfig,sale:adminSale});
+  }
+  function updateAdminSaleBanner(){
+    const banner=$("adminEventBanner");
+    if(adminSale&&adminSale.endsAt<=Date.now()){
+      adminSale=null;renderShop();
+    }
+    const active=!!adminSale;
+    const seconds=active?Math.max(0,Math.ceil((adminSale.endsAt-Date.now())/1000)):0;
+    const summary=active?adminSale.title+" · "+adminSale.percent+"% 할인 · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"):"진행 중인 할인 이벤트 없음";
+    banner.style.display=active?"block":"none";
+    banner.textContent=active?summary:"";
+    $("adminSaleStatus").textContent=summary;
+  }
+  function setAdminSale(sale){
+    clearInterval(adminSaleTimer);adminSaleTimer=null;
+    adminSale=sale&&Number.isInteger(sale.percent)&&sale.percent>=1&&sale.percent<=100&&Number.isFinite(sale.endsAt)&&sale.endsAt>Date.now()&&sale.endsAt<=Date.now()+7210000?{percent:sale.percent,endsAt:sale.endsAt,title:String(sale.title||"상점 할인 이벤트").slice(0,120)}:null;
+    updateAdminSaleBanner();renderShop();
+    if(adminSale)adminSaleTimer=setInterval(()=>{updateAdminSaleBanner();if(!adminSale){clearInterval(adminSaleTimer);adminSaleTimer=null}},1000);
+  }
+  function applyAdminGift(gift){
+    if(!gift||typeof gift!=="object")return false;
+    let label="";
+    if(gift.kind==="gold"){
+      if(!Number.isInteger(gift.amount)||gift.amount<1||gift.amount>1000000)return false;
+      state.gold+=gift.amount;label=gift.amount+"G";
+    }else if(gift.kind==="weapon"||gift.kind==="armor"){
+      const items=gift.kind==="weapon"?WEAPONS:ARMORS,owned=gift.kind==="weapon"?state.owned:state.armorOwned;
+      if(!Number.isInteger(gift.index)||!items[gift.index])return false;
+      label=items[gift.index].name;
+      if(!owned.includes(gift.index))owned.push(gift.index);
+      else {adminToast("선물: "+label+" (이미 보유 중)");return true}
+    }else return false;
+    saveProgress();renderShop();refreshUI();adminToast("선물을 받았습니다: "+label);
+    return true;
+  }
+  function sendAdminGift(){
+    if(!canManageGame())return;
+    const kind=$("adminGiftKind").value,target=$("adminGiftTarget").value;
+    const gift=kind==="gold"?{kind,amount:Number($("adminGiftGold").value)}:{kind,index:Number($("adminGiftItem").value)};
+    if(kind==="gold"?(!Number.isInteger(gift.amount)||gift.amount<1||gift.amount>1000000):!(["weapon","armor"].includes(kind)&&Number.isInteger(gift.index)&&(kind==="weapon"?WEAPONS:ARMORS)[gift.index])){adminStatus("선물 값을 확인해 주세요.");return}
+    if(!confirm("선택한 플레이어에게 선물을 보낼까요?"))return;
+    if(target==="self")applyAdminGift(gift);
+    else if(state.isHost&&target==="all"){applyAdminGift(gift);broadcast({type:"adminGift",gift})}
+    else if(state.isHost&&net.connections.get(target)?.open)sendTo(target,{type:"adminGift",gift});
+    else{adminStatus("플레이어가 연결되어 있지 않습니다.");return}
+    adminStatus("선물 지급 요청을 처리했습니다.");
+  }
+  function bindAdminControls(){
+    $("adminGiftKind").addEventListener("change",refreshGiftItems);
+    $("adminSendGift").addEventListener("click",sendAdminGift);
+    $("adminAnnounce").addEventListener("click",()=>{
+      if(!canManageGame())return;
+      const message=$("adminEventText").value.trim();if(!message){adminStatus("공지 내용을 입력해 주세요.");return}
+      adminToast("이벤트 공지: "+message);if(state.isHost)broadcast({type:"adminAnnouncement",message:"이벤트 공지: "+message});adminStatus("공지를 보냈습니다.");
+    });
+    $("adminStartSale").addEventListener("click",()=>{
+      if(!canManageGame())return;
+      const percent=Number($("adminSalePercent").value),minutes=Number($("adminSaleMinutes").value);
+      if(!Number.isInteger(percent)||percent<1||percent>100||!Number.isInteger(minutes)||minutes<1||minutes>120){adminStatus("할인율 1~100%, 기간 1~120분을 입력해 주세요.");return}
+      setAdminSale({percent,endsAt:Date.now()+minutes*60000,title:$("adminEventText").value.trim()||"상점 할인 이벤트"});
+      publishAdminConfig();adminToast("할인 이벤트 시작!");adminStatus("할인 이벤트를 시작했습니다.");
+    });
+    $("adminStopSale").addEventListener("click",()=>{if(!canManageGame())return;setAdminSale(null);publishAdminConfig();adminStatus("이벤트를 종료했습니다.")});
+    $("adminSaveShop").addEventListener("click",()=>{
+      if(!canManageGame())return;
+      const config={};
+      ["weapon","armor"].forEach(k=>{config[k]=(k==="weapon"?WEAPONS:ARMORS).map((_,i)=>{const input=$("adminPrice-"+k+"-"+i);return {price:input.value.trim()===""?NaN:Number(input.value),enabled:$("adminEnabled-"+k+"-"+i).checked}})});
+      const valid=validShopConfig(config);if(!valid){adminStatus("가격은 0~1,000,000 사이의 정수로 입력해 주세요.");return}
+      adminShopConfig=valid;publishAdminConfig();renderShop();adminStatus("상점 변경을 적용했습니다.");
+    });
+    $("adminResetShop").addEventListener("click",()=>{if(!canManageGame()||!confirm("기본 가격과 판매 상태로 복원할까요?"))return;adminShopConfig=defaultShopConfig();publishAdminConfig();renderAdminShop();renderShop();adminStatus("기본 상점을 복원했습니다.")});
+  }
   function openBugInbox(){
     if(!adminUnlocked)return;
     $("bugInboxScreen").style.display="flex";
+    refreshAdminPanel();
     renderBugInbox();
     $("bugInboxBackBtn").focus();
   }
@@ -2970,6 +3151,7 @@
 
   let audio=null;function tone(freq,dur,vol){if(!state.settings.sound||!state.settings.sfx)return;try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=freq;g.gain.value=vol;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}catch(_){}}
 
+  bindAdminControls();
   $("adminAuthForm").addEventListener("submit",submitAdminAuth);
   $("adminCancelBtn").addEventListener("click",()=>closeAdmin());
   $("resetGameBtn").addEventListener("click",resetAllGameData);
