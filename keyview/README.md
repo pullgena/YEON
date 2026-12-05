@@ -36,3 +36,13 @@ py app.py
 ```
 
 Windows의 DPI/디스플레이 배율에 따라 글씨의 상대적인 크기가 조금 다르게 보일 수 있으며, 특수 게임 입력 또는 안티치트에 따라 일부 키가 감지되지 않을 수 있습니다.
+
+## Windows 실행 파일 다시 빌드하기
+
+KeyView 소스 변경 시 `keyview/**` 경로를 감시하는 GitHub Actions가 자동으로 Windows 실행 파일을 빌드합니다.
+과거 GitHub Actions 실행 내역이 너무 오래되어 재실행이 불가능한 경우에는 현재 `main` 브랜치에서 새로운 변경을 커밋하면 새 빌드가 시작됩니다.
+빌드 성공 후 [Actions](https://github.com/pullgena/YEON/actions/workflows/keyview-windows.yml)에서
+새로운 실행의 `YEON-KeyView-Windows` 아티팩트를 받거나
+[Releases](https://github.com/pullgena/YEON/releases)에서 `YEON-KeyView.exe`를 다운로드할 수 있습니다.
+
+**2026-12-05 재빌드 요청:** KeyView v1.7 기능을 유지한 상태로 Windows 새 빌드를 요청했습니다.
