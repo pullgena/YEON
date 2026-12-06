@@ -147,6 +147,7 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 }
 
+ipcMain.handle("app:quit", (event) => { if(mainWindow && event.sender === mainWindow.webContents) setImmediate(()=>app.quit()); });
 ipcMain.handle("network:is-online", () => net.isOnline());
 ipcMain.handle("network:quality", getNetworkQuality);
 ipcMain.handle("windows:open-wifi-quick-settings", openWifiQuickSettings);
